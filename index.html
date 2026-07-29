@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>模型版本对比看板</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap');
+
+:root {
+  --bg-start: #e8f4f8;
+  --bg-mid: #f0f7f4;
+  --bg-end: #f8f4ef;
+  --card-bg: rgba(255,255,255,0.82);
+  --card-border: rgba(255,255,255,0.95);
+  --text-main: #2c3e50;
+  --text-light: #5a6c7d;
+  --teal: #1abc9c;
+  --blue: #3498db;
+  --cyan: #00bcd4;
+  --yellow: #f1c40f;
+  --orange: #e67e22;
+  --red: #e74c3c;
+  --shadow: 0 6px 24px rgba(60,100,130,0.08);
+  --shadow-hover: 0 10px 36px rgba(60,100,130,0.14);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  background: linear-gradient(135deg, var(--bg-start) 0%, var(--bg-mid) 50%, var(--bg-end) 100%);
+  background-attachment: fixed;
+  color: var(--text-main);
+  min-height: 100vh;
+  line-height: 1.6;
+}
+
+.container { max-width: 1480px; margin: 0 auto; padding: 24px 32px; }
+
+/* Header */
+.header { text-align: center; padding: 28px 20px 20px; }
+.header h1 { font-size: 28px; font-weight: 800; color: #1a3a52; margin-bottom: 6px; }
+.header p { color: var(--text-light); font-size: 14px; font-weight: 600; }
+
+/* Toolbar */
+.toolbar { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-bottom: 22px; }
+
+/* Dropdown button */
+.dropdown { position: relative; display: inline-block; }
+.dropdown-btn {
+  padding: 10px 18px; border-radius: 22px; border: none; font-size: 14px; font-weight: 700;
+  cursor: pointer; transition: all .2s; display: inline-flex; align-items: center; gap: 6px;
+  font-family: inherit; background: linear-gradient(135deg, var(--teal), var(--cyan)); color: #fff;
+}
+.dropdown-btn:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); }
+.dropdown-btn.blue { background: linear-gradient(135deg, var(--blue), #2980b9); }
+.dropdown-btn.ghost { background: var(--card-bg); color: var(--text-main); border: 2px solid rgba(180,200,210,0.5); }
+.dropdown-btn.ghost:hover { background: #fff; }
+.dropdown-menu {
+  position: absolute; top: 110%; left: 50%; transform: translateX(-50%);
+  background: #fff; border-radius: 14px; box-shadow: var(--shadow-hover);
+  padding: 6px; min-width: 150px; display: none; z-index: 100;
+  border: 1px solid rgba(200,210,220,0.3);
+}
+.dropdown:hover .dropdown-menu { display: block; }
+.dropdown-item {
+  padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600;
+  color: var(--text-main); cursor: pointer; transition: background .15s;
+  display: flex; align-items: center; gap: 6px; white-space: nowrap;
+}
+.dropdown-item:hover { background: #f0f7ff; }
+
+/* KPI Cards - 4 columns */
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+  align-items: stretch;
+}
+@media (max-width: 1100px) {
+  .kpi-row { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 600px) {
+  .kpi-row { grid-template-columns: 1fr; }
+}
+
+.kpi-card {
+  background: var(--card-bg);
+  backdrop-filter: blur(16px);
+  border-radius: 18px;
+  padding: 18px 16px;
+  border: 1px solid var(--card-border);
+  box-shadow: var(--shadow);
+  text-align: center;
+  transition: all .3s ease;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 140px;
+}
+.kpi-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-hover); }
+.kpi-card .emoji { font-size: 26px; margin-bottom: 4px; display: block; }
+.kpi-card .label { font-size: 11px; color: var(--text-light); font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
+.kpi-card .value { font-size: 26px; font-weight: 800; margin: 2px 0; }
+.kpi-card .value-small { font-size: 16px; font-weight: 700; line-height: 1.3; }
+.kpi-card .sub { font-size: 11px; color: var(--text-light); font-weight: 600; line-height: 1.4; margin-top: 2px; }
+.kpi-card .sub-row { font-size: 11px; color: var(--text-light); font-weight: 600; margin-top: 2px; }
+.kpi-card.v1 .value, .kpi-card.v1 .value-small { color: var(--blue); }
+.kpi-card.v2 .value, .kpi-card.v2 .value-small { color: var(--teal); }
+.kpi-card.v3 .value, .kpi-card.v3 .value-small { color: var(--yellow); }
+.kpi-card.v4 .value, .kpi-card.v4 .value-small { color: var(--red); }
+
+/* Charts */
+.charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18px;
+  margin-bottom: 24px;
+}
+@media (max-width: 1000px) {
+  .charts-grid { grid-template-columns: 1fr; }
+}
+.chart-card {
+  background: var(--card-bg);
+  backdrop-filter: blur(16px);
+  border-radius: 18px;
+  padding: 18px;
+  border: 1px solid var(--card-border);
+  box-shadow: var(--shadow);
+  transition: all .3s ease;
+}
+.chart-card:hover { box-shadow: var(--shadow-hover); }
+.chart-card h3 { font-size: 15px; font-weight: 700; color: #1a3a52; margin-bottom: 10px; }
+  .chart-box { width: 100%; height: 340px; }
+
+/* Section */
+.section-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 28px 0 14px; flex-wrap: wrap; gap: 10px;
+}
+.section-title { font-size: 18px; font-weight: 800; color: #1a3a52; }
+.sort-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.sort-btn {
+  padding: 5px 12px; border-radius: 18px; border: 2px solid rgba(180,200,210,0.4);
+  background: var(--card-bg); backdrop-filter: blur(10px); font-size: 12px;
+  font-weight: 700; color: var(--text-light); cursor: pointer; transition: all .2s;
+  font-family: inherit;
+}
+.sort-btn:hover, .sort-btn.active {
+  background: linear-gradient(135deg, var(--teal), var(--blue));
+  color: #fff; border-color: transparent;
+}
+
+/* Model Cards */
+.models-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+@media (max-width: 850px) {
+  .models-grid { grid-template-columns: 1fr; }
+}
+.model-card {
+  background: var(--card-bg);
+  backdrop-filter: blur(16px);
+  border-radius: 20px;
+  border: 1px solid var(--card-border);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  transition: all .3s ease;
+  cursor: pointer;
+}
+.model-card:hover { box-shadow: var(--shadow-hover); transform: translateY(-2px); }
+.model-card.expanded { border-color: #a5d8ff; }
+
+.card-header { padding: 18px 20px 14px; position: relative; }
+.card-header::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  background: linear-gradient(90deg, var(--teal), var(--blue), var(--cyan));
+  border-radius: 20px 20px 0 0;
+}
+.card-name {
+  font-size: 17px; font-weight: 800; color: #1a3a52;
+  display: flex; align-items: center; gap: 8px; margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.badge { font-size: 10px; padding: 2px 8px; border-radius: 10px; font-weight: 700; }
+.badge-scored { background: var(--teal); color: #fff; }
+.badge-error { background: var(--yellow); color: #5a4a2a; }
+.card-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cstat { text-align: center; }
+.cstat .cv { font-size: 20px; font-weight: 800; }
+.cstat .cl { font-size: 10px; color: var(--text-light); font-weight: 700; }
+.cstat.score .cv { color: var(--teal); }
+.cstat.rate .cv { color: var(--blue); }
+.cstat.err .cv { color: var(--orange); }
+
+.score-bar-wrap { padding: 8px 20px; background: rgba(240,248,255,0.5); }
+.score-bar { height: 8px; border-radius: 4px; background: #e2e8f0; display: flex; overflow: hidden; }
+.score-seg { height: 100%; }
+.score-seg.s2 { background: linear-gradient(90deg, var(--teal), #16a085); }
+.score-seg.s1 { background: linear-gradient(90deg, var(--yellow), #f39c12); }
+.score-seg.s0 { background: linear-gradient(90deg, var(--red), #c0392b); }
+.score-legend { display: flex; gap: 12px; margin-top: 6px; font-size: 10px; font-weight: 700; color: var(--text-light); }
+.score-legend span { display: flex; align-items: center; gap: 3px; }
+.score-legend .dot { width: 7px; height: 7px; border-radius: 50%; }
+
+.card-body { max-height: 0; overflow: hidden; transition: max-height .4s ease, padding .3s ease; }
+.model-card.expanded .card-body { max-height: 700px; padding: 0 20px 16px; }
+
+.error-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 12px; }
+@media (max-width: 900px) { .error-grid { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 550px) { .error-grid { grid-template-columns: repeat(3, 1fr); } }
+
+.model-card .error-grid { grid-template-columns: repeat(7, 1fr); gap: 4px; }
+@media (max-width: 700px) { .model-card .error-grid { grid-template-columns: repeat(4, 1fr); } }
+
+.error-item {
+  background: rgba(240,248,255,0.6); border-radius: 12px; padding: 10px 4px;
+  text-align: center; transition: all .2s; min-width: 0;
+}
+.error-item:hover { background: rgba(255,255,255,0.9); transform: scale(1.02); }
+.error-item .et { font-size: 11px; font-weight: 700; color: var(--text-light); margin-bottom: 4px; white-space: nowrap; }
+.error-item .ec { display: flex; justify-content: center; gap: 4px; font-size: 13px; font-weight: 800; }
+.error-item .em { color: var(--yellow); }
+.error-item .es { color: var(--red); }
+.error-summary { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; padding-top: 10px; border-top: 1px dashed rgba(160,200,220,0.3); }
+.expand-hint { text-align: center; padding: 6px; font-size: 10px; color: var(--text-light); font-weight: 700; transition: transform .3s; }
+.model-card.expanded .expand-hint { transform: rotate(180deg); }
+
+/* Edit Section */
+.edit-section {
+  background: var(--card-bg); backdrop-filter: blur(16px); border-radius: 20px;
+  padding: 22px; border: 1px solid var(--card-border); box-shadow: var(--shadow); margin-bottom: 20px;
+}
+.edit-section h3 { font-size: 17px; font-weight: 800; color: #1a3a52; margin-bottom: 14px; }
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+@media (max-width: 1200px) { .form-grid { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 800px) { .form-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 550px) { .form-grid { grid-template-columns: repeat(2, 1fr); } }
+
+.form-group { display: flex; flex-direction: column; gap: 4px; }
+.form-group label { font-size: 10px; font-weight: 700; color: var(--text-light); text-transform: uppercase; letter-spacing: .3px; }
+.form-group input {
+  padding: 9px 12px; border: 2px solid rgba(180,210,220,0.25); border-radius: 12px;
+  font-size: 13px; font-weight: 700; color: var(--text-main); background: rgba(255,255,255,0.6);
+  outline: none; transition: all .2s; font-family: inherit; width: 100%;
+}
+.form-group input:focus { border-color: #a5d8ff; background: #fff; }
+
+/* Table */
+.table-wrap { overflow-x: auto; border-radius: 14px; background: rgba(240,248,255,0.5); }
+.data-table { width: 100%; min-width: 900px; border-collapse: collapse; font-size: 13px; }
+.data-table th {
+  background: rgba(180,210,230,0.2); padding: 11px 10px; font-weight: 800;
+  color: #1a3a52; font-size: 11px; text-transform: uppercase; letter-spacing: .3px;
+  white-space: nowrap;
+}
+.data-table th.sortable {
+  cursor: pointer; user-select: none; transition: background .2s;
+}
+.data-table th.sortable:hover { background: rgba(180,210,230,0.4); }
+.data-table th.sortable::after { content: ' ↕'; opacity: .4; font-size: 10px; }
+.data-table th.sortable.desc::after { content: ' ↓'; opacity: 1; color: var(--blue); }
+.data-table th.sortable.asc::after { content: ' ↑'; opacity: 1; color: var(--blue); }
+.data-table td { padding: 9px 10px; text-align: center; border-bottom: 1px solid rgba(180,210,230,0.15); white-space: nowrap; }
+.data-table tr:hover td { background: rgba(255,255,255,0.4); }
+.data-table .vname { text-align: left; font-weight: 800; color: #1a3a52; }
+
+/* Share Modal */
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(30,50,70,0.35);
+  backdrop-filter: blur(5px); z-index: 1000;
+  display: none; align-items: center; justify-content: center;
+}
+.modal-overlay.show { display: flex; }
+.modal-box {
+  background: var(--card-bg); backdrop-filter: blur(20px); border-radius: 20px;
+  padding: 24px; max-width: 480px; width: 90%; border: 1px solid var(--card-border);
+  box-shadow: var(--shadow-hover); text-align: center; position: relative;
+}
+.modal-box h3 { font-size: 18px; font-weight: 800; color: #1a3a52; margin-bottom: 10px; }
+.modal-box p { font-size: 12px; color: var(--text-light); margin-bottom: 12px; }
+.modal-box input { width: 100%; padding: 10px 14px; border-radius: 14px; border: 2px solid rgba(180,210,220,0.3); font-size: 12px; background: rgba(255,255,255,0.6); outline: none; margin-bottom: 12px; font-family: inherit; }
+.modal-close { position: absolute; top: 12px; right: 16px; font-size: 20px; cursor: pointer; color: var(--text-light); background: none; border: none; }
+
+/* Toast */
+.toast {
+  position: fixed; top: 20px; right: 20px; padding: 12px 22px; border-radius: 14px;
+  background: linear-gradient(135deg, var(--teal), var(--blue)); color: #fff;
+  font-weight: 700; font-size: 13px; box-shadow: var(--shadow-hover);
+  transform: translateX(150%); transition: transform .3s ease; z-index: 2000;
+}
+.toast.show { transform: translateX(0); }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <div class="header">
+    <h1>模型版本对比看板</h1>
+    <p>各模型版本评分与错误分析 · 点击卡片查看详情 · 数据实时编辑</p>
+  </div>
+
+  <div class="toolbar">
+    <div class="dropdown">
+      <button class="dropdown-btn">📊 Excel ▾</button>
+      <div class="dropdown-menu">
+        <div class="dropdown-item" onclick="document.getElementById('importExcel').click()">📥 导入 Excel</div>
+        <div class="dropdown-item" onclick="exportExcel()">📤 导出 Excel</div>
+      </div>
+    </div>
+    <div class="dropdown">
+      <button class="dropdown-btn blue">📄 JSON ▾</button>
+      <div class="dropdown-menu">
+        <div class="dropdown-item" onclick="document.getElementById('importJson').click()">📥 导入 JSON</div>
+        <div class="dropdown-item" onclick="exportJson()">📤 导出 JSON</div>
+      </div>
+    </div>
+    <button class="dropdown-btn" style="background:linear-gradient(135deg,#9b59b6,#8e44ad)" onclick="showShareModal()">🔗 分享</button>
+    <button class="dropdown-btn ghost" onclick="resetData()">🔄 重置</button>
+  </div>
+  <input type="file" id="importExcel" accept=".xlsx,.xls,.csv" style="display:none" onchange="importExcel(event)">
+  <input type="file" id="importJson" accept=".json" style="display:none" onchange="importJson(event)">
+
+  <div class="kpi-row" id="kpiRow"></div>
+
+  <div class="charts-grid">
+    <div class="chart-card"><h3>平均分对比</h3><div class="chart-box" id="chartScore"></div></div>
+    <div class="chart-card"><h3>得分率对比</h3><div class="chart-box" id="chartRate"></div></div>
+    <div class="chart-card"><h3>评分分布 (2分/1分/0分)</h3><div class="chart-box" id="chartDist"></div></div>
+    <div class="chart-card"><h3>错误总数对比</h3><div class="chart-box" id="chartErrTotal"></div></div>
+    <div class="chart-card"><h3>错误类别分布汇总</h3><div class="chart-box" id="chartErrCat"></div></div>
+    <div class="chart-card"><h3>各模型错误雷达图</h3><div class="chart-box" id="chartRadar"></div></div>
+  </div>
+
+  <div class="section-header">
+    <div class="section-title">模型详情（点击卡片展开错误明细）</div>
+    <div class="sort-btns">
+      <button class="sort-btn active" id="sortDefault" onclick="setSort('default')">默认</button>
+      <button class="sort-btn" id="sortScore" onclick="cycleSort('score')">平均分 ↕</button>
+      <button class="sort-btn" id="sortErr" onclick="cycleSort('err')">错误数 ↕</button>
+    </div>
+  </div>
+
+  <div class="models-grid" id="modelsGrid"></div>
+
+  <div class="edit-section">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+      <h3 style="margin:0;">添加 / 编辑模型版本</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div class="dropdown">
+          <button class="dropdown-btn" style="padding:6px 14px;font-size:12px;border-radius:16px;">📊 批量导入 ▾</button>
+          <div class="dropdown-menu" style="min-width:130px;">
+            <div class="dropdown-item" onclick="document.getElementById('batchImportExcel').click()">📥 Excel</div>
+            <div class="dropdown-item" onclick="document.getElementById('batchImportJson').click()">📥 JSON</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <input type="file" id="batchImportExcel" accept=".xlsx,.xls,.csv" style="display:none" onchange="batchImportExcel(event)">
+    <input type="file" id="batchImportJson" accept=".json" style="display:none" onchange="batchImportJson(event)">
+    <div class="form-grid">
+      <div class="form-group"><label>模型名称 *</label><input type="text" id="inName" placeholder="例如: GPT-4o"></div>
+      <div class="form-group"><label>平均分</label><input type="number" id="inAvg" placeholder="0-2" min="0" max="2" step="0.01"></div>
+      <div class="form-group"><label>得分率 (%)</label><input type="number" id="inRate" placeholder="0-100" min="0" step="0.1"></div>
+      <div class="form-group"><label>2分数量</label><input type="number" id="in2" placeholder="0" min="0"></div>
+      <div class="form-group"><label>1分数量</label><input type="number" id="in1" placeholder="0" min="0"></div>
+      <div class="form-group"><label>0分数量</label><input type="number" id="in0" placeholder="0" min="0"></div>
+      <div class="form-group"><label>文字-轻微</label><input type="number" id="inTextM" placeholder="0" min="0"></div>
+      <div class="form-group"><label>文字-严重</label><input type="number" id="inTextS" placeholder="0" min="0"></div>
+      <div class="form-group"><label>表格-轻微</label><input type="number" id="inTableM" placeholder="0" min="0"></div>
+      <div class="form-group"><label>表格-严重</label><input type="number" id="inTableS" placeholder="0" min="0"></div>
+      <div class="form-group"><label>图片-轻微</label><input type="number" id="inImgM" placeholder="0" min="0"></div>
+      <div class="form-group"><label>图片-严重</label><input type="number" id="inImgS" placeholder="0" min="0"></div>
+      <div class="form-group"><label>代码-轻微</label><input type="number" id="inCodeM" placeholder="0" min="0"></div>
+      <div class="form-group"><label>代码-严重</label><input type="number" id="inCodeS" placeholder="0" min="0"></div>
+      <div class="form-group"><label>公式-轻微</label><input type="number" id="inFormulaM" placeholder="0" min="0"></div>
+      <div class="form-group"><label>公式-严重</label><input type="number" id="inFormulaS" placeholder="0" min="0"></div>
+      <div class="form-group"><label>其他-轻微</label><input type="number" id="inOtherM" placeholder="0" min="0"></div>
+      <div class="form-group"><label>其他-严重</label><input type="number" id="inOtherS" placeholder="0" min="0"></div>
+      <div class="form-group"><label>格式-轻微</label><input type="number" id="inFormatM" placeholder="0" min="0"></div>
+      <div class="form-group"><label>格式-严重</label><input type="number" id="inFormatS" placeholder="0" min="0"></div>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <button class="dropdown-btn" onclick="saveModel()">💾 保存模型</button>
+      <button class="dropdown-btn ghost" onclick="clearForm()">🧹 清空表单</button>
+    </div>
+  </div>
+
+  <div class="edit-section" style="margin-top:18px;">
+    <h3>完整数据表</h3>
+    <div class="table-wrap">
+      <table class="data-table" id="dataTable">
+        <thead>
+          <tr>
+            <th>模型</th>
+            <th class="sortable" data-col="avgScore" onclick="sortTable('avgScore')">平均分</th>
+            <th class="sortable" data-col="scoreRate" onclick="sortTable('scoreRate')">得分率</th>
+            <th class="sortable" data-col="s2" onclick="sortTable('s2')">2分</th>
+            <th class="sortable" data-col="s1" onclick="sortTable('s1')">1分</th>
+            <th class="sortable" data-col="s0" onclick="sortTable('s0')">0分</th>
+            <th class="sortable" data-col="totalErr" onclick="sortTable('totalErr')">总错误</th>
+            <th class="sortable" data-col="minor" onclick="sortTable('minor')">轻微</th>
+            <th class="sortable" data-col="severe" onclick="sortTable('severe')">严重</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<div class="modal-overlay" id="shareModal" onclick="if(event.target===this)hideShareModal()">
+  <div class="modal-box">
+    <button class="modal-close" onclick="hideShareModal()">✕</button>
+    <h3>分享看板</h3>
+    <div id="shareLinkSection">
+      <p>复制下方链接，任何人打开都能看到同样的数据！数据已编码在链接中。</p>
+      <input type="text" id="shareUrl" readonly onclick="this.select()">
+      <button class="dropdown-btn" onclick="copyShareUrl()">📋 复制链接</button>
+    </div>
+    <div id="shareFileSection" style="display:none;margin-top:14px;padding-top:14px;border-top:1px dashed rgba(160,200,220,0.4);">
+      <p style="font-size:12px;color:var(--text-light);">当前为本地文件模式，直接发送下方生成的文件给对方，对方打开即可看到相同数据。</p>
+      <button class="dropdown-btn" style="background:linear-gradient(135deg,#e67e22,#d35400)" onclick="exportShareFile()">📦 导出为分享文件</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const defaultData = [
+  { name: "Paddle-V1-1.5", avgScore: null, scoreRate: null, s2: null, s1: null, s0: null, textM: 211, textS: 11, tableM: 15, tableS: 5, imgM: 0, imgS: 0, codeM: 0, codeS: 2, formulaM: 29, formulaS: 8, otherM: 0, otherS: 0, formatM: 79, formatS: 64 },
+  { name: "DeepSeek2-Gundam", avgScore: null, scoreRate: null, s2: null, s1: null, s0: null, textM: 160, textS: 25, tableM: 18, tableS: 8, imgM: 0, imgS: 0, codeM: 0, codeS: 1, formulaM: 27, formulaS: 16, otherM: 0, otherS: 0, formatM: 62, formatS: 58 },
+  { name: "Mineru 2.5 pro", avgScore: null, scoreRate: null, s2: null, s1: null, s0: null, textM: 111, textS: 8, tableM: 10, tableS: 3, imgM: 0, imgS: 0, codeM: 2, codeS: 1, formulaM: 13, formulaS: 3, otherM: 2, otherS: 0, formatM: 484, formatS: 142 },
+  { name: "glm", avgScore: 0.51, scoreRate: 0.051, s2: 19, s1: 264, s0: 90, textM: 250, textS: 5, tableM: 14, tableS: 5, imgM: 0, imgS: 0, codeM: 12, codeS: 4, formulaM: 22, formulaS: 8, otherM: 1, otherS: 0, formatM: 513, formatS: 64 },
+  { name: "youtu parsing", avgScore: 0.53, scoreRate: 0.053, s2: 20, s1: 265, s0: 91, textM: 202, textS: 20, tableM: 12, tableS: 6, imgM: 0, imgS: 0, codeM: 21, codeS: 5, formulaM: 22, formulaS: 15, otherM: 1, otherS: 1, formatM: 505, formatS: 52 },
+  { name: "自研-mm", avgScore: 0.55, scoreRate: 0.055, s2: 21, s1: 266, s0: 92, textM: 463, textS: 40, tableM: 12, tableS: 9, imgM: 0, imgS: 0, codeM: 9, codeS: 0, formulaM: 21, formulaS: 7, otherM: 0, otherS: 0, formatM: 365, formatS: 81 },
+  { name: "自研-中间版", avgScore: 0.58, scoreRate: 0.058, s2: 22, s1: 267, s0: 93, textM: 216, textS: 14, tableM: 13, tableS: 15, imgM: 0, imgS: 0, codeM: 8, codeS: 9, formulaM: 59, formulaS: 13, otherM: 0, otherS: 0, formatM: 515, formatS: 52 },
+  { name: "haijie", avgScore: 0.60, scoreRate: 0.060, s2: 23, s1: 268, s0: 94, textM: 146, textS: 21, tableM: 13, tableS: 3, imgM: 0, imgS: 0, codeM: 1, codeS: 0, formulaM: 11, formulaS: 27, otherM: 1, otherS: 0, formatM: 525, formatS: 42 },
+  { name: "PP-16", avgScore: 0.62, scoreRate: 0.062, s2: 24, s1: 269, s0: 95, textM: 204, textS: 4, tableM: 24, tableS: 4, imgM: 0, imgS: 0, codeM: 1, codeS: 2, formulaM: 29, formulaS: 6, otherM: 0, otherS: 0, formatM: 107, formatS: 60 }
+];
+
+const cats = ["文字","表格","图片","代码","公式","其他","格式"];
+
+function loadData() {
+  if (location.hash && location.hash.length > 1) {
+    try {
+      const decoded = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+      if (Array.isArray(decoded) && decoded.length > 0) return decoded;
+    } catch(e) {}
+  }
+  const saved = localStorage.getItem('modelDashData');
+  if (saved) { try { return JSON.parse(saved); } catch(e) {} }
+  return JSON.parse(JSON.stringify(defaultData));
+}
+
+let data = loadData();
+let currentSort = 'default';
+let tableSort = { col: null, asc: false };
+
+function calc(d) {
+  const hasScore = d.s2 !== null && d.s2 !== undefined && !isNaN(d.s2);
+  const hasRate = d.scoreRate !== null && d.scoreRate !== undefined && !isNaN(d.scoreRate);
+  const totalScore = hasScore ? (d.s2 + d.s1 + d.s0) : 0;
+  const avgScore = hasScore && totalScore > 0 ? ((2*d.s2 + 1*d.s1) / totalScore) : null;
+  const scoreRate = hasRate ? d.scoreRate : null;
+  const minor = d.textM + d.tableM + d.imgM + d.codeM + d.formulaM + d.otherM + d.formatM;
+  const severe = d.textS + d.tableS + d.imgS + d.codeS + d.formulaS + d.otherS + d.formatS;
+  const totalErr = minor + severe;
+  return { hasScore, hasRate, avgScore, scoreRate, minor, severe, totalErr,
+    errTypes: [
+      {name:'文字',m:d.textM,s:d.textS},{name:'表格',m:d.tableM,s:d.tableS},{name:'图片',m:d.imgM,s:d.imgS},
+      {name:'代码',m:d.codeM,s:d.codeS},{name:'公式',m:d.formulaM,s:d.formulaS},{name:'其他',m:d.otherM,s:d.otherS},{name:'格式',m:d.formatM,s:d.formatS}
+    ],
+    minorRate: totalErr > 0 ? minor / totalErr : 0,
+    severeRate: totalErr > 0 ? severe / totalErr : 0
+  };
+}
+
+function persist() { localStorage.setItem('modelDashData', JSON.stringify(data)); }
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+/* ===== KPI: 4 cards ===== */
+function renderKPI() {
+  const scored = data.filter(d => calc(d).hasRate);
+
+  let bestRateModel = '暂无', worstRateModel = '暂无';
+  let bestRateVal = null, worstRateVal = null;
+  let bestAvg = null, worstAvg = null;
+
+  if (scored.length > 0) {
+    scored.sort((a, b) => {
+      const ra = calc(a).scoreRate || 0, rb = calc(b).scoreRate || 0;
+      if (rb !== ra) return rb - ra;
+      return (calc(b).avgScore || 0) - (calc(a).avgScore || 0);
+    });
+    bestRateModel = scored[0].name;
+    bestRateVal = calc(scored[0]).scoreRate;
+    bestAvg = calc(scored[0]).avgScore;
+
+    scored.sort((a, b) => {
+      const ra = calc(a).scoreRate || 0, rb = calc(b).scoreRate || 0;
+      if (ra !== rb) return ra - rb;
+      return (calc(a).avgScore || 0) - (calc(b).avgScore || 0);
+    });
+    worstRateModel = scored[0].name;
+    worstRateVal = calc(scored[0]).scoreRate;
+    worstAvg = calc(scored[0]).avgScore;
+  }
+
+  const withErr = data.filter(d => calc(d).totalErr > 0);
+
+  const maxMinor = withErr.length ? Math.max(...withErr.map(d => calc(d).minor)) : 0;
+  const maxMinorM = withErr.find(d => calc(d).minor === maxMinor);
+  const maxMinorModel = maxMinorM ? maxMinorM.name : '-';
+  const maxMinorRate = maxMinorM ? calc(maxMinorM).minorRate : 0;
+
+  const minMinor = withErr.length ? Math.min(...withErr.map(d => calc(d).minor)) : 0;
+  const minMinorM = withErr.find(d => calc(d).minor === minMinor);
+  const minMinorModel = minMinorM ? minMinorM.name : '-';
+  const minMinorRate = minMinorM ? calc(minMinorM).minorRate : 0;
+
+  const maxSevere = withErr.length ? Math.max(...withErr.map(d => calc(d).severe)) : 0;
+  const maxSevereM = withErr.find(d => calc(d).severe === maxSevere);
+  const maxSevereModel = maxSevereM ? maxSevereM.name : '-';
+  const maxSevereRate = maxSevereM ? calc(maxSevereM).severeRate : 0;
+
+  const minSevere = withErr.length ? Math.min(...withErr.map(d => calc(d).severe)) : 0;
+  const minSevereM = withErr.find(d => calc(d).severe === minSevere);
+  const minSevereModel = minSevereM ? minSevereM.name : '-';
+  const minSevereRate = minSevereM ? calc(minSevereM).severeRate : 0;
+
+  document.getElementById('kpiRow').innerHTML = `
+    <div class="kpi-card v1">
+      <span class="emoji">🤖</span>
+      <div class="label">模型版本数</div>
+      <div class="value">${data.length}</div>
+      <div class="sub">个版本参与对比</div>
+    </div>
+    <div class="kpi-card v2">
+      <span class="emoji">🏆</span>
+      <div class="label">最佳与较差得分率</div>
+      <div class="value-small">最佳: ${bestRateModel} (${bestRateVal !== null ? (bestRateVal*100).toFixed(1)+'%' : '-'})</div>
+      <div class="sub-row">较差: ${worstRateModel} (${worstRateVal !== null ? (worstRateVal*100).toFixed(1)+'%' : '-'})</div>
+    </div>
+    <div class="kpi-card v3">
+      <span class="emoji">⚡</span>
+      <div class="label">轻微错误极值</div>
+      <div class="value-small">最多: ${maxMinorModel} (${maxMinor}/${(maxMinorRate*100).toFixed(0)}%)</div>
+      <div class="sub-row">最少: ${minMinorModel} (${minMinor}/${(minMinorRate*100).toFixed(0)}%)</div>
+    </div>
+    <div class="kpi-card v4">
+      <span class="emoji">🔥</span>
+      <div class="label">严重错误极值</div>
+      <div class="value-small">最多: ${maxSevereModel} (${maxSevere}/${(maxSevereRate*100).toFixed(1)}%)</div>
+      <div class="sub-row">最少: ${minSevereModel} (${minSevere}/${(minSevereRate*100).toFixed(1)}%)</div>
+    </div>
+  `;
+}
+
+function renderCharts() {
+  const scored = data.filter(d => calc(d).hasScore);
+  const names = data.map(d => d.name);
+  const scoredNames = scored.map(d => d.name);
+
+  const fmtName = n => n.length > 8 ? n.slice(0, 6) + '…' : n;
+  const xLabelOpt = { rotate: 30, fontSize: 10, color: '#888', interval: 0, formatter: fmtName };
+
+  echarts.init(document.getElementById('chartScore')).setOption({
+    tooltip: { trigger: 'axis' },
+    grid: { left: 50, right: 20, top: 30, bottom: 65 },
+    xAxis: { type: 'category', data: scoredNames, axisLabel: xLabelOpt },
+    yAxis: { type: 'value', name: '平均分', axisLabel: { color: '#888' }, splitLine: { lineStyle: { color: '#eee' } } },
+    series: [{
+      name: '平均分', type: 'bar', data: scored.map(d => calc(d).avgScore),
+      barWidth: '45%', itemStyle: { borderRadius: [8,8,0,0], color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'#1abc9c'},{offset:1,color:'#16a085'}]) },
+      label: { show: true, position: 'top', fontSize: 10, color: '#888', formatter: p => p.value != null ? p.value.toFixed(2) : '' }
+    }]
+  });
+
+  echarts.init(document.getElementById('chartRate')).setOption({
+    tooltip: { trigger: 'axis' },
+    grid: { left: 50, right: 20, top: 30, bottom: 65 },
+    xAxis: { type: 'category', data: scoredNames, axisLabel: xLabelOpt },
+    yAxis: { type: 'value', name: '得分率%', axisLabel: { color: '#888' }, splitLine: { lineStyle: { color: '#eee' } } },
+    series: [{
+      name: '得分率', type: 'bar', data: scored.map(d => (calc(d).scoreRate*100).toFixed(1)),
+      barWidth: '45%', itemStyle: { borderRadius: [8,8,0,0], color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'#3498db'},{offset:1,color:'#2980b9'}]) },
+      label: { show: true, position: 'top', fontSize: 10, color: '#888', formatter: '{c}%' }
+    }]
+  });
+
+  echarts.init(document.getElementById('chartDist')).setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['2分','1分','0分'], bottom: 0, textStyle: { fontSize: 10 } },
+    grid: { left: 45, right: 15, top: 20, bottom: 50 },
+    xAxis: { type: 'category', data: scoredNames, axisLabel: xLabelOpt },
+    yAxis: { type: 'value', axisLabel: { color: '#888' }, splitLine: { lineStyle: { color: '#eee' } } },
+    series: [
+      { name: '2分', type: 'bar', stack: 's', data: scored.map(d => d.s2), itemStyle: { color: '#1abc9c' }, label: { show: true, fontSize: 9 } },
+      { name: '1分', type: 'bar', stack: 's', data: scored.map(d => d.s1), itemStyle: { color: '#f1c40f' }, label: { show: true, fontSize: 9 } },
+      { name: '0分', type: 'bar', stack: 's', data: scored.map(d => d.s0), itemStyle: { color: '#e74c3c' }, label: { show: true, fontSize: 9 } }
+    ]
+  });
+
+  echarts.init(document.getElementById('chartErrTotal')).setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['轻微错误','严重错误'], bottom: 0, textStyle: { fontSize: 10 } },
+    grid: { left: 50, right: 15, top: 20, bottom: 55 },
+    xAxis: { type: 'category', data: names, axisLabel: { rotate: 35, fontSize: 9, color: '#888', interval: 0, formatter: fmtName } },
+    yAxis: { type: 'value', axisLabel: { color: '#888' }, splitLine: { lineStyle: { color: '#eee' } } },
+    series: [
+      { name: '轻微错误', type: 'bar', stack: 'e', data: data.map(d => calc(d).minor), itemStyle: { color: '#f1c40f' }, label: { show: true, position: 'inside', fontSize: 9 } },
+      { name: '严重错误', type: 'bar', stack: 'e', data: data.map(d => calc(d).severe), itemStyle: { color: '#e74c3c' }, label: { show: true, position: 'inside', fontSize: 9 } }
+    ]
+  });
+
+  const catData = cats.map((cat, i) => ({
+    cat, minor: data.reduce((s, d) => s + calc(d).errTypes[i].m, 0), severe: data.reduce((s, d) => s + calc(d).errTypes[i].s, 0)
+  }));
+  echarts.init(document.getElementById('chartErrCat')).setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['轻微','严重'], bottom: 0, textStyle: { fontSize: 10 } },
+    grid: { left: 45, right: 15, top: 15, bottom: 35 },
+    xAxis: { type: 'category', data: catData.map(c => c.cat), axisLabel: { fontSize: 11, color: '#888' } },
+    yAxis: { type: 'value', axisLabel: { color: '#888' }, splitLine: { lineStyle: { color: '#eee' } } },
+    series: [
+      { name: '轻微', type: 'bar', stack: 'c', data: catData.map(c => c.minor), itemStyle: { color: '#f1c40f' }, label: { show: true, position: 'inside', fontSize: 10 } },
+      { name: '严重', type: 'bar', stack: 'c', data: catData.map(c => c.severe), itemStyle: { color: '#e74c3c' }, label: { show: true, position: 'inside', fontSize: 10 } }
+    ]
+  });
+
+  echarts.init(document.getElementById('chartRadar')).setOption({
+    tooltip: {},
+    legend: { data: data.map(d => d.name), top: 0, textStyle: { fontSize: 9, color: '#888' } },
+    radar: {
+      indicator: cats.map(c => ({ name: c, max: 600 })), shape: 'polygon',
+      splitArea: { areaStyle: { color: ['rgba(52,152,219,0.04)', 'rgba(52,152,219,0.08)'] } },
+      axisLine: { lineStyle: { color: '#ddd' } }, splitLine: { lineStyle: { color: '#eee' } }, axisName: { color: '#888', fontSize: 10 }
+    },
+    series: [{
+      type: 'radar',
+      data: data.map(d => ({ name: d.name, value: calc(d).errTypes.map(e => e.m + e.s), lineStyle: { width: 2 }, areaStyle: { opacity: 0.08 } }))
+    }]
+  });
+}
+
+function renderCards() {
+  let list = [...data];
+  switch (currentSort) {
+    case 'scoreDesc': list.sort((a, b) => (calc(b).avgScore || -1) - (calc(a).avgScore || -1)); break;
+    case 'scoreAsc': list.sort((a, b) => (calc(a).avgScore || -1) - (calc(b).avgScore || -1)); break;
+    case 'errDesc': list.sort((a, b) => calc(b).totalErr - calc(a).totalErr); break;
+    case 'errAsc': list.sort((a, b) => calc(a).totalErr - calc(b).totalErr); break;
+  }
+  document.getElementById('modelsGrid').innerHTML = list.map((d) => {
+    const m = calc(d);
+    const origIdx = data.indexOf(d);
+    const totalS = (d.s2 || 0) + (d.s1 || 0) + (d.s0 || 0) || 1;
+    const p2 = m.hasScore ? ((d.s2 / totalS) * 100).toFixed(1) : 0;
+    const p1 = m.hasScore ? ((d.s1 / totalS) * 100).toFixed(1) : 0;
+    const p0 = m.hasScore ? ((d.s0 / totalS) * 100).toFixed(1) : 0;
+    return `
+      <div class="model-card" id="card${origIdx}" onclick="toggleCard(${origIdx})">
+        <div class="card-header">
+          <div class="card-name">${d.name} ${m.hasScore ? '<span class="badge badge-scored">已评分</span>' : '<span class="badge badge-error">仅错误</span>'}</div>
+          <div class="card-stats">
+            <div class="cstat score"><div class="cv">${m.hasScore ? m.avgScore.toFixed(2) : '-'}</div><div class="cl">平均分</div></div>
+            <div class="cstat rate"><div class="cv">${m.hasRate ? (m.scoreRate * 100).toFixed(1) + '%' : '-'}</div><div class="cl">得分率</div></div>
+            <div class="cstat err"><div class="cv">${m.totalErr}</div><div class="cl">总错误</div></div>
+          </div>
+        </div>
+        <div class="score-bar-wrap">
+          ${m.hasScore ? `
+            <div class="score-bar">
+              <div class="score-seg s2" style="width:${p2}%"></div>
+              <div class="score-seg s1" style="width:${p1}%"></div>
+              <div class="score-seg s0" style="width:${p0}%"></div>
+            </div>
+            <div class="score-legend">
+              <span><span class="dot" style="background:#1abc9c"></span>2分 ${d.s2}</span>
+              <span><span class="dot" style="background:#f1c40f"></span>1分 ${d.s1}</span>
+              <span><span class="dot" style="background:#e74c3c"></span>0分 ${d.s0}</span>
+            </div>
+          ` : '<div style="font-size:12px;color:#aaa;font-weight:700;text-align:center;">无评分数据</div>'}
+        </div>
+        <div class="card-body">
+          <div style="font-size:13px;font-weight:700;color:#1a3a52;margin-bottom:10px;">错误类型分布</div>
+          <div class="error-grid">
+            ${m.errTypes.map(e => `
+              <div class="error-item">
+                <div class="et">${e.name}</div>
+                <div class="ec"><span class="em">${e.m}</span><span style="color:#ccc">|</span><span class="es">${e.s}</span></div>
+              </div>
+            `).join('')}
+          </div>
+          <div class="error-summary">
+            <span style="color:#f1c40f">轻微总计: <strong>${m.minor}</strong></span>
+            <span style="color:#e74c3c">严重总计: <strong>${m.severe}</strong></span>
+          </div>
+        </div>
+        <div class="expand-hint">▼ 点击展开 / 收起</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function toggleCard(i) { document.getElementById('card' + i).classList.toggle('expanded'); }
+
+function cycleSort(field) {
+  const map = { score: ['scoreDesc', 'scoreAsc', 'default'], err: ['errDesc', 'errAsc', 'default'] };
+  const states = map[field];
+  let idx = states.indexOf(currentSort);
+  currentSort = states[(idx + 1) % states.length];
+  updateSortButtons();
+  renderCards();
+}
+
+function setSort(sort) {
+  currentSort = sort;
+  updateSortButtons();
+  renderCards();
+}
+
+function updateSortButtons() {
+  document.querySelectorAll('.sort-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('sortDefault').classList.toggle('active', currentSort === 'default');
+
+  const scoreBtn = document.getElementById('sortScore');
+  scoreBtn.classList.toggle('active', currentSort.startsWith('score'));
+  scoreBtn.textContent = currentSort === 'scoreDesc' ? '平均分 ↓' : currentSort === 'scoreAsc' ? '平均分 ↑' : '平均分 ↕';
+
+  const errBtn = document.getElementById('sortErr');
+  errBtn.classList.toggle('active', currentSort.startsWith('err'));
+  errBtn.textContent = currentSort === 'errDesc' ? '错误数 ↓' : currentSort === 'errAsc' ? '错误数 ↑' : '错误数 ↕';
+}
+
+function sortTable(col) {
+  if (tableSort.col === col) {
+    tableSort.asc = !tableSort.asc;
+  } else {
+    tableSort = { col, asc: false };
+  }
+  renderTable();
+}
+
+function getSortVal(d, col) {
+  const m = calc(d);
+  switch (col) {
+    case 'avgScore': return m.avgScore ?? -1;
+    case 'scoreRate': return m.scoreRate ?? -1;
+    case 's2': return d.s2 ?? -1;
+    case 's1': return d.s1 ?? -1;
+    case 's0': return d.s0 ?? -1;
+    case 'totalErr': return m.totalErr;
+    case 'minor': return m.minor;
+    case 'severe': return m.severe;
+  }
+  return 0;
+}
+
+function renderTable() {
+  document.querySelectorAll('#dataTable thead th.sortable').forEach(th => {
+    th.classList.remove('asc', 'desc');
+    if (tableSort.col && th.dataset.col === tableSort.col) {
+      th.classList.add(tableSort.asc ? 'asc' : 'desc');
+    }
+  });
+
+  let list = [...data];
+  if (tableSort.col) {
+    list.sort((a, b) => {
+      const va = getSortVal(a, tableSort.col);
+      const vb = getSortVal(b, tableSort.col);
+      return tableSort.asc ? (va - vb) : (vb - va);
+    });
+  }
+
+  document.getElementById('tableBody').innerHTML = list.map((d, i) => {
+    const m = calc(d);
+    const origIdx = data.indexOf(d);
+    return `
+      <tr>
+        <td class="vname">${d.name}</td>
+        <td>${m.hasScore ? m.avgScore.toFixed(2) : '-'}</td>
+        <td>${m.hasRate ? (m.scoreRate * 100).toFixed(1) + '%' : '-'}</td>
+        <td>${d.s2 ?? '-'}</td><td>${d.s1 ?? '-'}</td><td>${d.s0 ?? '-'}</td>
+        <td style="color:#e67e22;font-weight:800">${m.totalErr}</td>
+        <td style="color:#f1c40f;font-weight:700">${m.minor}</td>
+        <td style="color:#e74c3c;font-weight:700">${m.severe}</td>
+        <td><button onclick="event.stopPropagation();deleteModel(${origIdx})" style="background:#e74c3c18;border:none;color:#e74c3c;padding:4px 12px;border-radius:10px;cursor:pointer;font-size:11px;font-weight:700;">删除</button></td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function getVal(id) {
+  const v = document.getElementById(id).value;
+  if (id === 'inName') return v.trim();
+  if (v === '') return null;
+  if (id === 'inRate') {
+    const f = parseFloat(v);
+    if (isNaN(f)) return null;
+    return f > 1 ? f / 100 : f;
+  }
+  if (id === 'inAvg') return parseFloat(v) || null;
+  return parseInt(v) || 0;
+}
+
+function saveModel() {
+  const name = document.getElementById('inName').value.trim();
+  if (!name) { toast('请输入模型名称'); return; }
+  const entry = {
+    name, avgScore: getVal('inAvg'), scoreRate: getVal('inRate'),
+    s2: getVal('in2'), s1: getVal('in1'), s0: getVal('in0'),
+    textM: getVal('inTextM'), textS: getVal('inTextS'), tableM: getVal('inTableM'), tableS: getVal('inTableS'),
+    imgM: getVal('inImgM'), imgS: getVal('inImgS'), codeM: getVal('inCodeM'), codeS: getVal('inCodeS'),
+    formulaM: getVal('inFormulaM'), formulaS: getVal('inFormulaS'), otherM: getVal('inOtherM'), otherS: getVal('inOtherS'),
+    formatM: getVal('inFormatM'), formatS: getVal('inFormatS')
+  };
+  const idx = data.findIndex(d => d.name === name);
+  if (idx >= 0) { data[idx] = entry; toast('已更新: ' + name); }
+  else { data.push(entry); toast('已添加: ' + name); }
+  persist(); refreshAll();
+}
+
+function deleteModel(i) {
+  if (confirm('确定删除「' + data[i].name + '」吗？')) {
+    data.splice(i, 1); persist(); refreshAll(); toast('已删除');
+  }
+}
+
+function clearForm() {
+  ['inName','inAvg','inRate','in2','in1','in0','inTextM','inTextS','inTableM','inTableS','inImgM','inImgS','inCodeM','inCodeS','inFormulaM','inFormulaS','inOtherM','inOtherS','inFormatM','inFormatS'].forEach(id => document.getElementById(id).value = '');
+  toast('表单已清空');
+}
+
+function resetData() {
+  if (confirm('确定清空所有数据吗？此操作不可恢复。')) {
+    data = [];
+    persist(); location.hash = ''; refreshAll(); toast('已清空所有数据');
+  }
+}
+
+function showShareModal() {
+  const encoded = encodeURIComponent(JSON.stringify(data));
+  const isFile = location.protocol === 'file:';
+  const baseUrl = isFile ? location.href.split('#')[0] : (location.origin + location.pathname);
+  const url = baseUrl + '#' + encoded;
+  document.getElementById('shareUrl').value = url;
+  document.getElementById('shareFileSection').style.display = isFile ? 'block' : 'none';
+  document.getElementById('shareModal').classList.add('show');
+}
+function hideShareModal() { document.getElementById('shareModal').classList.remove('show'); }
+function copyShareUrl() {
+  const input = document.getElementById('shareUrl');
+  input.select();
+  navigator.clipboard?.writeText(input.value).then(() => toast('链接已复制！'));
+}
+function exportShareFile() {
+  let html = document.documentElement.outerHTML;
+  const dataStr = JSON.stringify(data, null, 2);
+  const startMarker = 'const defaultData = [';
+  const startIdx = html.indexOf(startMarker);
+  if (startIdx >= 0) {
+    let endIdx = html.indexOf('];', startIdx);
+    if (endIdx > startIdx) {
+      html = html.slice(0, startIdx) + 'const defaultData = ' + dataStr + ';' + html.slice(endIdx + 2);
+    }
+  }
+  const blob = new Blob([html], { type: 'text/html' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `模型对比看板_分享_${new Date().toISOString().slice(0,10)}.html`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast('分享文件已导出');
+}
+
+function exportJson() {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `模型对比数据_${new Date().toISOString().slice(0,10)}.json`;
+  a.click(); URL.revokeObjectURL(a.href);
+  toast('JSON 已导出');
+}
+
+function importJson(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const imported = JSON.parse(ev.target.result);
+      if (Array.isArray(imported) && imported.length > 0) {
+        data = imported; persist(); location.hash = ''; refreshAll(); toast('JSON 导入成功');
+      } else { toast('数据格式不正确'); }
+    } catch(err) { toast('导入失败：文件格式错误'); }
+  };
+  reader.readAsText(file); e.target.value = '';
+}
+
+function exportExcel() {
+  const rows = data.map(d => {
+    const m = calc(d);
+    return {
+      '模型版本': d.name, '平均分': m.hasScore ? m.avgScore : '', '得分率': m.hasRate ? (m.scoreRate * 100).toFixed(1) + '%' : '',
+      '2分': d.s2 ?? '', '1分': d.s1 ?? '', '0分': d.s0 ?? '',
+      '文字-轻微': d.textM, '文字-严重': d.textS, '表格-轻微': d.tableM, '表格-严重': d.tableS,
+      '图片-轻微': d.imgM, '图片-严重': d.imgS, '代码-轻微': d.codeM, '代码-严重': d.codeS,
+      '公式-轻微': d.formulaM, '公式-严重': d.formulaS, '其他-轻微': d.otherM, '其他-严重': d.otherS,
+      '格式-轻微': d.formatM, '格式-严重': d.formatS, '轻微合计': m.minor, '严重合计': m.severe, '总错误': m.totalErr
+    };
+  });
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '模型对比');
+  XLSX.writeFile(wb, `模型对比数据_${new Date().toISOString().slice(0,10)}.xlsx`);
+  toast('Excel 已导出');
+}
+
+function importExcel(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const dataArr = new Uint8Array(ev.target.result);
+      const workbook = XLSX.read(dataArr, { type: 'array' });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(sheet);
+      if (!rows.length) { toast('Excel 为空'); return; }
+      const parseNum = v => (v === '' || v === undefined || v === null) ? 0 : (parseInt(v) || 0);
+      const parseNullable = v => (v === '' || v === undefined || v === null) ? null : (parseInt(v) || null);
+      const parseFloatVal = v => {
+        if (v === '' || v === undefined || v === null) return null;
+        if (typeof v === 'string' && v.includes('%')) return parseFloat(v.replace('%', '')) / 100;
+        const f = parseFloat(v);
+        if (isNaN(f)) return null;
+        return f > 1 ? f / 100 : f;
+      };
+      data = rows.map(r => ({
+        name: String(r['模型版本'] || r['name'] || '未命名'),
+        avgScore: parseFloatVal(r['平均分']),
+        scoreRate: parseFloatVal(r['得分率']),
+        s2: parseNullable(r['2分']), s1: parseNullable(r['1分']), s0: parseNullable(r['0分']),
+        textM: parseNum(r['文字-轻微']), textS: parseNum(r['文字-严重']),
+        tableM: parseNum(r['表格-轻微']), tableS: parseNum(r['表格-严重']),
+        imgM: parseNum(r['图片-轻微']), imgS: parseNum(r['图片-严重']),
+        codeM: parseNum(r['代码-轻微']), codeS: parseNum(r['代码-严重']),
+        formulaM: parseNum(r['公式-轻微']), formulaS: parseNum(r['公式-严重']),
+        otherM: parseNum(r['其他-轻微']), otherS: parseNum(r['其他-严重']),
+        formatM: parseNum(r['格式-轻微']), formatS: parseNum(r['格式-严重'])
+      }));
+      persist(); location.hash = ''; refreshAll(); toast('Excel 导入成功，共 ' + data.length + ' 条');
+    } catch(err) { console.error(err); toast('导入失败：' + err.message); }
+  };
+  reader.readAsArrayBuffer(file); e.target.value = '';
+}
+
+function batchImportJson(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const imported = JSON.parse(ev.target.result);
+      if (Array.isArray(imported) && imported.length > 0) {
+        const before = data.length;
+        data = data.concat(imported);
+        persist(); location.hash = ''; refreshAll();
+        toast(`JSON 批量导入成功，新增 ${imported.length} 条，共 ${data.length} 条`);
+      } else { toast('数据格式不正确'); }
+    } catch(err) { toast('导入失败：文件格式错误'); }
+  };
+  reader.readAsText(file); e.target.value = '';
+}
+
+function batchImportExcel(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const dataArr = new Uint8Array(ev.target.result);
+      const workbook = XLSX.read(dataArr, { type: 'array' });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(sheet);
+      if (!rows.length) { toast('Excel 为空'); return; }
+      const parseNum = v => (v === '' || v === undefined || v === null) ? 0 : (parseInt(v) || 0);
+      const parseNullable = v => (v === '' || v === undefined || v === null) ? null : (parseInt(v) || null);
+      const parseFloatVal = v => {
+        if (v === '' || v === undefined || v === null) return null;
+        if (typeof v === 'string' && v.includes('%')) return parseFloat(v.replace('%', '')) / 100;
+        const f = parseFloat(v);
+        if (isNaN(f)) return null;
+        return f > 1 ? f / 100 : f;
+      };
+      const imported = rows.map(r => ({
+        name: String(r['模型版本'] || r['name'] || '未命名'),
+        avgScore: parseFloatVal(r['平均分']),
+        scoreRate: parseFloatVal(r['得分率']),
+        s2: parseNullable(r['2分']), s1: parseNullable(r['1分']), s0: parseNullable(r['0分']),
+        textM: parseNum(r['文字-轻微']), textS: parseNum(r['文字-严重']),
+        tableM: parseNum(r['表格-轻微']), tableS: parseNum(r['表格-严重']),
+        imgM: parseNum(r['图片-轻微']), imgS: parseNum(r['图片-严重']),
+        codeM: parseNum(r['代码-轻微']), codeS: parseNum(r['代码-严重']),
+        formulaM: parseNum(r['公式-轻微']), formulaS: parseNum(r['公式-严重']),
+        otherM: parseNum(r['其他-轻微']), otherS: parseNum(r['其他-严重']),
+        formatM: parseNum(r['格式-轻微']), formatS: parseNum(r['格式-严重'])
+      }));
+      const before = data.length;
+      data = data.concat(imported);
+      persist(); location.hash = ''; refreshAll();
+      toast(`Excel 批量导入成功，新增 ${imported.length} 条，共 ${data.length} 条`);
+    } catch(err) { console.error(err); toast('导入失败：' + err.message); }
+  };
+  reader.readAsArrayBuffer(file); e.target.value = '';
+}
+
+function refreshAll() {
+  renderKPI(); renderCharts(); renderCards(); renderTable();
+}
+
+window.addEventListener('resize', () => {
+  ['chartScore','chartRate','chartDist','chartErrTotal','chartErrCat','chartRadar'].forEach(id => {
+    const dom = document.getElementById(id);
+    if (dom) { const inst = echarts.getInstanceByDom(dom); if (inst) inst.resize(); }
+  });
+});
+
+refreshAll();
+</script>
+</body>
+</html>
